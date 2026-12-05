@@ -21,14 +21,22 @@ jobs:
           npx cap init "Mohasibi Abu Omar" "com.abuomar.personal" --web-dir=www
           npx cap add android
           npx cap copy
-          IMG=$(ls *.jpg *.jpeg *.png 2>/dev/null | head -n 1)
+          IMG=$(ls *.jpg *.jpeg *.png *.JPG *.JPEG *.PNG 2>/dev/null | head -n 1)
           if [ -n "$IMG" ]; then
-            sudo apt-get update && sudo apt-get install -y imagemagick
-            for dir in android/app/src/main/res/mipmap-*; do
-              convert "$IMG" -gravity center -crop 1:1 +repage -resize 192x192 "$dir/ic_launcher.png"
-              convert "$IMG" -gravity center -crop 1:1 +repage -resize 192x192 "$dir/ic_launcher_round.png"
-              convert "$IMG" -gravity center -crop 1:1 +repage -resize 192x192 "$dir/ic_launcher_foreground.png"
-            done
+            sudo apt-get update && sudo apt-get install -y python3-pil
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            rm -f android/app/src/main/res/mipmap-*/ic_launcher*
+            python3 -c "
+from PIL import Image
+import glob
+im = Image.open('$IMG').convert('RGB')
+w, h = im.size
+m = min(w, h)
+im = im.crop(((w-m)//2, (h-m)//2, (w+m)//2, (h+m)//2)).resize((192, 192))
+for d in glob.glob('android/app/src/main/res/mipmap-*'):
+    im.save(d + '/ic_launcher.png')
+    im.save(d + '/ic_launcher_round.png')
+"
           fi
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
