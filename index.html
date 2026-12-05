@@ -177,7 +177,7 @@
     <div class="card">
       <div class="card-title">
         <span>التقارير الشهرية والمقارنة</span>
-        <button class="btn btn-print no-print" id="btn-pdf" style="width:auto; padding:7px 12px; font-size:0.8rem;" onclick="downloadReportPDF()">📄 حفظ التقرير PDF</button>
+        <button class="btn btn-print no-print" id="btn-pdf" style="width:auto; padding:7px 12px; font-size:0.8rem;" onclick="openNativeSharePDF()">🖨️ طباعة / اختيار مكان PDF</button>
       </div>
 
       <div class="filter-row no-print">
@@ -236,8 +236,8 @@
 
     <div class="card">
       <div class="card-title">النسخ الاحتياطي واسترجاع البيانات</div>
-      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">احفظ نسخة من بياناتك كملف أو انسخ كود النسخة الاحتياطية في الواتساب لحفظها:</p>
-      <button class="btn" style="margin-bottom:8px;" onclick="exportDataFile()">📥 تنزيل ملف النسخة الاحتياطية</button>
+      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">اختر طريقة الحفظ المناسبة لك:</p>
+      <button class="btn" style="margin-bottom:8px;" onclick="shareBackupFile()">📤 مشاركة / حفظ ملف النسخة الاحتياطية</button>
       <button class="btn btn-secondary" style="margin-bottom:12px;" onclick="copyBackupText()">📋 نسخ كود النسخة الاحتياطية (نص)</button>
       <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;">
       <label>استرجاع البيانات من ملف:</label>
@@ -509,46 +509,85 @@
         }).join('');
   }
 
-  function downloadReportPDF() {
+  async function openNativeSharePDF() {
     const btn = document.getElementById('btn-pdf');
     const pdfHeader = document.getElementById('pdf-header');
     const pdfSubtitle = document.getElementById('pdf-subtitle');
     const delBtns = document.querySelectorAll('#pdf-report-area .btn-danger');
     const selDate = document.getElementById('rep-date').value || new Date().toISOString().slice(0, 10);
+    const fileName = `تقرير_محاسبي_الشخصي_${selDate}.pdf`;
 
     if (typeof html2pdf === 'undefined') {
-      alert('تأكد من اتصالك بالإنترنت لتجهيز ملف PDF لأول مرة.');
+      alert('تأكد من اتصالك بالإنترنت لتجهيز ملف PDF.');
       return;
     }
 
-    btn.textContent = '⏳ جاري تجهيز PDF...';
+    btn.textContent = '⏳ جاري التجهيز...';
     btn.disabled = true;
     pdfHeader.style.display = 'block';
     pdfSubtitle.textContent = 'تاريخ الإصدار: ' + selDate;
     delBtns.forEach(b => b.style.display = 'none');
 
-    const element = document.getElementById('pdf-report-area');
-    const opt = {
-      margin: 8,
-      filename: `تقرير_محاسبي_الشخصي_${selDate}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
+    try {
+      const element = document.getElementById('pdf-report-area');
+      const opt = {
+        margin: 8,
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
 
-    html2pdf().set(opt).from(element).save().then(() => {
+      const base64DataUri = await html2pdf().set(opt).from(element).outputPdf('datauristring');
+      const base64Content = base64DataUri.split(',')[1];
+
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
+        const saved = await window.Capacitor.Plugins.Filesystem.writeFile({
+          path: fileName,
+          data: base64Content,
+          directory: 'CACHE'
+        });
+        await window.Capacitor.Plugins.Share.share({
+          title: 'تقرير محاسبي الشخصي - أبو عمر',
+          url: saved.uri,
+          dialogTitle: 'اختر مكان الحفظ أو الطباعة'
+        });
+      } else {
+        alert('يرجى تحديث ملف build.yml لتفعيل نافذة اختيار مكان الحفظ.');
+      }
+    } catch (e) {
+      if (e && !String(e).includes('canceled')) {
+        alert('تنبيه: ' + e);
+      }
+    } finally {
       pdfHeader.style.display = 'none';
       delBtns.forEach(b => b.style.display = 'inline-block');
-      btn.textContent = '📄 حفظ التقرير PDF';
+      btn.textContent = '🖨️ طباعة / اختيار مكان PDF';
       btn.disabled = false;
-      alert('تم حفظ ملف التقرير PDF في التنزيلات على جوالك!');
-    }).catch(() => {
-      pdfHeader.style.display = 'none';
-      delBtns.forEach(b => b.style.display = 'inline-block');
-      btn.textContent = '📄 حفظ التقرير PDF';
-      btn.disabled = false;
-      alert('حدث خطأ أثناء إنشاء ملف PDF.');
-    });
+    }
+  }
+
+  async function shareBackupFile() {
+    const fileName = `محاسبي_الشخصي_${new Date().toISOString().slice(0,10)}.json`;
+    const jsonText = JSON.stringify({ accounts, invoices }, null, 2);
+    const base64Content = btoa(unescape(encodeURIComponent(jsonText)));
+
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
+      try {
+        const saved = await window.Capacitor.Plugins.Filesystem.writeFile({
+          path: fileName,
+          data: base64Content,
+          directory: 'CACHE'
+        });
+        await window.Capacitor.Plugins.Share.share({
+          title: 'نسخة احتياطية - محاسبي الشخصي',
+          url: saved.uri,
+          dialogTitle: 'اختر مكان حفظ النسخة الاحتياطية'
+        });
+        return;
+      } catch (e) {}
+    }
+    copyBackupText();
   }
 
   function renderSettings() {
@@ -570,17 +609,6 @@
     saveState();
     alert('تم حفظ الحسابات بنجاح');
     switchTab('home');
-  }
-
-  function exportDataFile() {
-    const dataStr = JSON.stringify({ accounts, invoices }, null, 2);
-    const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-    const link = document.createElement('a');
-    link.setAttribute('href', dataUri);
-    link.setAttribute('download', `محاسبي_الشخصي_${new Date().toISOString().slice(0,10)}.json`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   }
 
   function copyBackupText() {
