@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>محاسبي الشخصي - أبو عمر</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
   :root {
     --primary: #1e3a5f;
@@ -88,13 +89,6 @@
   .filter-row { display: flex; gap: 8px; margin-bottom: 12px; }
   .filter-row select, .filter-row input { margin-bottom: 0; }
   .badge { padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; background: #e0f2fe; color: var(--primary); font-weight: 700; }
-
-  @media print {
-    body { background: #fff; padding-bottom: 0; }
-    .tabs, .no-print, button { display: none !important; }
-    header { position: static; background: #1e3a5f !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .card { box-shadow: none; border: 1px solid #ccc; }
-  }
 </style>
 </head>
 <body>
@@ -183,7 +177,7 @@
     <div class="card">
       <div class="card-title">
         <span>التقارير الشهرية والمقارنة</span>
-        <button class="btn btn-print no-print" style="width:auto; padding:7px 12px; font-size:0.8rem;" onclick="window.print()">🖨️ طباعة / حفظ PDF</button>
+        <button class="btn btn-print no-print" id="btn-pdf" style="width:auto; padding:7px 12px; font-size:0.8rem;" onclick="downloadReportPDF()">📄 حفظ التقرير PDF</button>
       </div>
 
       <div class="filter-row no-print">
@@ -201,28 +195,35 @@
         </select>
       </div>
 
-      <div class="summary-grid" style="margin-bottom: 14px;">
-        <div class="stat-box">
-          <span class="stat-label">مصروف الفترة</span>
-          <span class="stat-val val-red" id="rep-spent">0</span>
+      <div id="pdf-report-area" style="background:#fff; padding:6px;">
+        <div id="pdf-header" style="display:none; text-align:center; border-bottom:2px solid #1e3a5f; padding-bottom:8px; margin-bottom:12px;">
+          <h2 style="margin:0; color:#1e3a5f; font-size:1.15rem;">تقرير محاسبي الشخصي - أبو عمر</h2>
+          <p id="pdf-subtitle" style="margin:4px 0 0; font-size:0.8rem; color:#64748b;"></p>
         </div>
-        <div class="stat-box">
-          <span class="stat-label">دخل الفترة</span>
-          <span class="stat-val val-green" id="rep-income">0</span>
+
+        <div class="summary-grid" style="margin-bottom: 14px;">
+          <div class="stat-box">
+            <span class="stat-label">مصروف الفترة</span>
+            <span class="stat-val val-red" id="rep-spent">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">دخل الفترة</span>
+            <span class="stat-val val-green" id="rep-income">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">الرصيد المتبقي</span>
+            <span class="stat-val val-dark" id="rep-rem">0</span>
+          </div>
         </div>
-        <div class="stat-box">
-          <span class="stat-label">الرصيد المتبقي</span>
-          <span class="stat-val val-dark" id="rep-rem">0</span>
-        </div>
+
+        <div id="monthly-comparison-box"></div>
+
+        <div class="card-title" style="font-size:0.9rem; margin-top:10px;">تفصيل المصاريف والدخل حسب البند</div>
+        <div id="report-breakdown" style="margin-bottom:14px;"></div>
+
+        <div class="card-title" style="font-size:0.9rem;">سجل عمليات الفترة</div>
+        <div id="report-list"></div>
       </div>
-
-      <div id="monthly-comparison-box"></div>
-
-      <div class="card-title" style="font-size:0.9rem; margin-top:10px;">تفصيل المصاريف والدخل حسب البند</div>
-      <div id="report-breakdown" style="margin-bottom:14px;"></div>
-
-      <div class="card-title" style="font-size:0.9rem;">سجل عمليات الفترة</div>
-      <div id="report-list"></div>
     </div>
   </div>
 
@@ -506,6 +507,48 @@
             </div>
           `;
         }).join('');
+  }
+
+  function downloadReportPDF() {
+    const btn = document.getElementById('btn-pdf');
+    const pdfHeader = document.getElementById('pdf-header');
+    const pdfSubtitle = document.getElementById('pdf-subtitle');
+    const delBtns = document.querySelectorAll('#pdf-report-area .btn-danger');
+    const selDate = document.getElementById('rep-date').value || new Date().toISOString().slice(0, 10);
+
+    if (typeof html2pdf === 'undefined') {
+      alert('تأكد من اتصالك بالإنترنت لتجهيز ملف PDF لأول مرة.');
+      return;
+    }
+
+    btn.textContent = '⏳ جاري تجهيز PDF...';
+    btn.disabled = true;
+    pdfHeader.style.display = 'block';
+    pdfSubtitle.textContent = 'تاريخ الإصدار: ' + selDate;
+    delBtns.forEach(b => b.style.display = 'none');
+
+    const element = document.getElementById('pdf-report-area');
+    const opt = {
+      margin: 8,
+      filename: `تقرير_محاسبي_الشخصي_${selDate}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+
+    html2pdf().set(opt).from(element).save().then(() => {
+      pdfHeader.style.display = 'none';
+      delBtns.forEach(b => b.style.display = 'inline-block');
+      btn.textContent = '📄 حفظ التقرير PDF';
+      btn.disabled = false;
+      alert('تم حفظ ملف التقرير PDF في التنزيلات على جوالك!');
+    }).catch(() => {
+      pdfHeader.style.display = 'none';
+      delBtns.forEach(b => b.style.display = 'inline-block');
+      btn.textContent = '📄 حفظ التقرير PDF';
+      btn.disabled = false;
+      alert('حدث خطأ أثناء إنشاء ملف PDF.');
+    });
   }
 
   function renderSettings() {
