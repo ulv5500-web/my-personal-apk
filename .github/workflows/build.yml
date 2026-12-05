@@ -26,17 +26,7 @@ jobs:
             sudo apt-get update && sudo apt-get install -y python3-pil
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             rm -f android/app/src/main/res/mipmap-*/ic_launcher*
-            python3 -c "
-from PIL import Image
-import glob
-im = Image.open('$IMG').convert('RGB')
-w, h = im.size
-m = min(w, h)
-im = im.crop(((w-m)//2, (h-m)//2, (w+m)//2, (h+m)//2)).resize((192, 192))
-for d in glob.glob('android/app/src/main/res/mipmap-*'):
-    im.save(d + '/ic_launcher.png')
-    im.save(d + '/ic_launcher_round.png')
-"
+            python3 -c "from PIL import Image; import glob; im=Image.open('$IMG').convert('RGB'); w,h=im.size; m=min(w,h); im=im.crop(((w-m)//2,(h-m)//2,(w+m)//2,(h+m)//2)).resize((192,192)); [im.save(d+'/ic_launcher.png') or im.save(d+'/ic_launcher_round.png') for d in glob.glob('android/app/src/main/res/mipmap-*')]"
           fi
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
